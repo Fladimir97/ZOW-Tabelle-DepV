@@ -1,0 +1,38 @@
+# Baut bei jedem Tag "X.Y.Z" den Windows-Installer und veröffentlicht ihn als
+# Release. Der Text kommt aus RELEASE_NOTES.md.
+name: Release
+
+on:
+  push:
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - name: Tag und Version vergleichen
+        run: test "$GITHUB_REF_NAME" = "$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - run: npm run make
+      - run: npm run smoke-test
+      - name: Release veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$GITHUB_REF_NAME"
+          installer="zow-depv-$version.Setup.exe"
+          cp "out/make/squirrel.windows/x64/zow-depv-$version Setup.exe" "$installer"
+          gh release create "$GITHUB_REF_NAME" "$installer" --verify-tag \
+            --title "ZOW-Tabelle DepV $version" --notes-file RELEASE_NOTES.md
